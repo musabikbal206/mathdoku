@@ -1,0 +1,967 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>MathDoku Master</title>
+    <style>
+        /* --- OFFLINE CSS SYSTEM --- */
+        :root {
+            --bg-body: #f8fafc;
+            --text-main: #1e293b;
+            --text-muted: #64748b;
+            --primary: #4f46e5;
+            --primary-hover: #4338ca;
+            --white: #ffffff;
+            --border: #e2e8f0;
+            --success: #22c55e;
+            --error: #ef4444;
+            --warning: #eab308;
+            --cage-border: #0f172a; /* Thick black for cages */
+            --cell-border: #cbd5e1; /* Light gray for inner cells */
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+        
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background-color: var(--bg-body);
+            color: var(--text-main);
+            height: 100vh;
+            height: 100dvh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            touch-action: manipulation;
+        }
+
+        .hidden { display: none !important; }
+        .flex { display: flex; }
+        .flex-col { flex-direction: column; }
+        .items-center { align-items: center; }
+        .justify-center { justify-content: center; }
+        .justify-between { justify-content: space-between; }
+        .w-full { width: 100%; }
+        .h-full { height: 100%; }
+        .relative { position: relative; }
+        .absolute { position: absolute; }
+        
+        /* Typography */
+        .font-bold { font-weight: 700; }
+        .font-mono { font-family: 'Courier New', Courier, monospace; }
+        .text-center { text-align: center; }
+        .text-xs { font-size: 0.75rem; }
+        .text-sm { font-size: 0.875rem; }
+        .text-lg { font-size: 1.125rem; }
+        .text-3xl { font-size: 1.875rem; }
+        .uppercase { text-transform: uppercase; }
+        .tracking-wider { letter-spacing: 0.05em; }
+
+        /* Layout */
+        .p-2 { padding: 0.5rem; }
+        .p-4 { padding: 1rem; }
+        .p-8 { padding: 2rem; }
+        .px-4 { padding-left: 1rem; padding-right: 1rem; }
+        .py-2 { padding-top: 0.5rem; padding-bottom: 0.5rem; }
+        .gap-2 { gap: 0.5rem; }
+        .mb-1 { margin-bottom: 0.25rem; }
+        .mb-2 { margin-bottom: 0.5rem; }
+        .mb-6 { margin-bottom: 1.5rem; }
+
+        /* Components */
+        .btn {
+            cursor: pointer;
+            border: none;
+            outline: none;
+            transition: all 0.2s;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .btn:active { transform: scale(0.96); }
+        .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+        .btn-primary { background-color: var(--primary); color: var(--white); }
+        .btn-primary:hover { background-color: var(--primary-hover); }
+        
+        .card {
+            background: var(--white);
+            border-radius: 1.5rem;
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
+            border: 1px solid var(--border);
+            overflow: hidden;
+            max-width: 28rem;
+            margin: 0 auto;
+        }
+
+        .header {
+            height: 3.5rem;
+            background: var(--white);
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 1rem;
+            flex-shrink: 0;
+        }
+
+        .status-bar {
+            background: #f1f5f9;
+            padding: 0.75rem 1rem;
+            display: flex;
+            justify-content: space-between;
+            box-shadow: inset 0 2px 4px 0 rgba(0, 0, 0, 0.05);
+            flex-shrink: 0;
+        }
+
+        /* KenKen Specific Grid */
+        .game-container {
+            width: 100%;
+            aspect-ratio: 1/1;
+            background: var(--cage-border); /* Background becomes the thick border */
+            padding: 4px;
+            border-radius: 0.75rem;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1);
+            margin-bottom: 1rem;
+            max-width: 450px; /* Cap size on desktop */
+        }
+
+        .grid-dynamic {
+            display: grid;
+            background: var(--white);
+            border: 2px solid var(--cage-border);
+            border-radius: 0.5rem;
+            overflow: hidden;
+            height: 100%;
+            /* Columns set via JS */
+        }
+
+        .cell {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.5rem;
+            font-weight: 500;
+            cursor: pointer;
+            user-select: none;
+            background: var(--white);
+            position: relative;
+            color: var(--primary);
+            /* Standard thin borders */
+            border-right: 1px dashed var(--cell-border);
+            border-bottom: 1px dashed var(--cell-border);
+        }
+
+        /* Cage Borders (Overrides thin borders) */
+        .cell.cage-right { border-right: 2px solid var(--cage-border) !important; }
+        .cell.cage-bottom { border-bottom: 2px solid var(--cage-border) !important; }
+        
+        /* Cell States */
+        .cell.selected { background-color: #93c5fd; color: #1e3a8a; } /* Darker blue selection */
+        .cell.related { background-color: #eff6ff; }
+        .cell.same-val { background-color: #bfdbfe; }
+        .cell.error { background-color: #fee2e2; color: #ef4444; }
+        
+        /* Target Number (Top Left) */
+        .cage-label {
+            position: absolute;
+            top: 2px;
+            left: 4px;
+            font-size: 0.7rem;
+            font-weight: 800;
+            color: var(--text-main);
+            line-height: 1;
+            pointer-events: none;
+            background: rgba(255,255,255,0.8);
+            padding-right: 2px;
+            border-radius: 2px;
+            z-index: 5;
+        }
+
+        /* Controls Grid */
+        .controls-grid {
+            display: grid;
+            grid-template-columns: repeat(5, 1fr);
+            gap: 0.25rem;
+            margin-bottom: 1rem;
+        }
+        .control-btn {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 0.5rem;
+            border-radius: 0.75rem;
+            color: var(--text-muted);
+            background: transparent;
+            font-size: 0.65rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            min-height: 3.5rem;
+        }
+        .control-btn:hover { background: var(--white); color: var(--primary); box-shadow: 0 1px 2px 0 rgba(0,0,0,0.05); }
+        .control-btn.active { background: var(--primary); color: var(--white); }
+
+        /* Numpad */
+        .numpad-grid {
+            display: grid;
+            /* Columns set via JS */
+            gap: 0.25rem;
+        }
+        .num-btn {
+            aspect-ratio: 1.2/1; /* Slightly wider */
+            background: var(--white);
+            border-radius: 0.75rem;
+            border-bottom: 2px solid var(--border);
+            color: var(--primary);
+            font-size: 1.5rem;
+            font-weight: 700;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+        }
+        .num-btn:active { transform: translateY(2px); border-bottom: none; }
+
+        /* Animations */
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        .fade-in { animation: fadeIn 0.3s ease-out; }
+        .animate-spin { animation: spin 1s linear infinite; }
+        @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+
+        /* Modal */
+        .modal-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(0,0,0,0.6);
+            backdrop-filter: blur(4px);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 50;
+        }
+        .modal-content {
+            background: var(--white);
+            padding: 2rem;
+            border-radius: 1.5rem;
+            width: 90%;
+            max-width: 24rem;
+            text-align: center;
+            animation: fadeIn 0.3s ease-out;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- ================= VIEW: MENU ================= -->
+    <div id="menu-view" class="flex-1 flex flex-col items-center justify-center p-4 w-full relative fade-in">
+        
+        <!-- Language Switch -->
+        <div class="absolute" style="top: 1rem; right: 1rem; z-index: 20; background: white; padding: 4px; border-radius: 999px; border: 1px solid var(--border);">
+            <button onclick="setLanguage('tr')" id="lang-tr" class="btn text-xs font-bold px-4 py-1" style="border-radius: 999px;">TR</button>
+            <button onclick="setLanguage('en')" id="lang-en" class="btn text-xs font-bold px-4 py-1" style="border-radius: 999px;">EN</button>
+        </div>
+
+        <div class="card w-full">
+            <div class="p-8 text-center relative" style="background: var(--primary);">
+                <div class="absolute" style="inset:0; background: #fff; opacity: 0.1; transform: skewY(-6deg) scale(1.5); transform-origin: top left;"></div>
+                <h1 class="text-3xl font-bold" style="color: white; margin-bottom: 0.5rem; position: relative;">MATHDOKU</h1>
+                <p data-key="subtitle" class="text-sm font-medium" style="color: #c7d2fe; position: relative;">Math Logic Puzzle</p>
+            </div>
+            
+            <div class="p-8">
+                <!-- Grid Size Selection -->
+                <div class="mb-6">
+                    <label data-key="gridSize" class="text-xs font-bold uppercase tracking-wider flex items-center gap-2 mb-1" style="color: var(--text-muted);">
+                        Grid Size
+                    </label>
+                    <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.5rem;" id="size-buttons">
+                        <!-- Injected via JS -->
+                    </div>
+                </div>
+
+                <!-- Actions -->
+                <div class="flex flex-col gap-2">
+                     <button id="btn-continue" onclick="loadSavedGame()" class="hidden btn w-full p-4 font-bold mb-2" style="border-radius: 0.75rem; justify-content: center; gap: 0.5rem; background: var(--success); color: white;">
+                        <svg style="width: 1.25rem; height: 1.25rem;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"></path></svg>
+                        <span data-key="continue">Devam Et</span>
+                    </button>
+
+                    <button id="btn-start" onclick="startGame(false)" class="btn btn-primary w-full p-4 font-bold" style="border-radius: 0.75rem; justify-content: flex-start; gap: 1rem;">
+                        <div style="background: rgba(0,0,0,0.2); padding: 0.5rem; border-radius: 0.5rem;">
+                            <svg style="width: 1.25rem; height: 1.25rem;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"></path></svg>
+                        </div>
+                        <div style="text-align: left;">
+                            <div data-key="justPlay" class="text-sm" style="opacity: 0.8; font-weight: 400;">Yeni Oyun</div>
+                            <div data-key="singlePlayer" class="text-lg" style="line-height: 1;">Tek Oyunculu</div>
+                        </div>
+                    </button>
+
+                    <button id="btn-daily" onclick="startDailyChallenge()" class="btn w-full p-4 font-bold" style="border-radius: 0.75rem; justify-content: flex-start; gap: 1rem; background: #8b5cf6; color: white;">
+                        <div style="background: rgba(0,0,0,0.2); padding: 0.5rem; border-radius: 0.5rem;">
+                            <svg style="width: 1.25rem; height: 1.25rem;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
+                        </div>
+                        <div style="text-align: left;">
+                            <div data-key="dailyChallenge" class="text-lg" style="line-height: 1;">Günlük Meydan Okuma</div>
+                            <div id="daily-date-display" class="text-xs" style="opacity: 0.8; font-weight: 400; margin-top:0.25rem;"></div>
+                        </div>
+                    </button>
+                    
+                    <div id="loading-start" class="hidden w-full p-4 btn-primary font-bold flex items-center justify-center gap-2" style="border-radius: 0.75rem; background: #334155;">
+                        <svg class="animate-spin" style="width: 1.25rem; height: 1.25rem;" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
+                        <span data-key="generating">Oluşturuluyor...</span>
+                    </div>
+
+                    <div class="flex items-center py-3">
+                        <div style="flex:1; height: 1px; background: var(--border);"></div>
+                        <span data-key="seedLabel" class="px-4 text-xs font-bold uppercase" style="color: #cbd5e1;">Custom Seed</span>
+                        <div style="flex:1; height: 1px; background: var(--border);"></div>
+                    </div>
+
+                    <div class="p-4" style="background: #eef2ff; border-radius: 1rem; border: 1px solid #e0e7ff;">
+                        <p data-key="codeDesc" class="text-xs mb-2" style="color: #6366f1; opacity: 0.8;">Arkadaşınızla aynı tahtada oynamak için.</p>
+                        <div class="flex gap-2">
+                            <div class="relative" style="flex: 1;">
+                                <input id="game-code-input" type="text" placeholder="SEED" class="w-full p-2 font-mono font-bold text-center uppercase" style="border: 2px solid #c7d2fe; border-radius: 0.75rem; outline: none; color: var(--primary);" oninput="this.value = this.value.toUpperCase()">
+                                <button onclick="generateRandomCode()" aria-label="Generate Random Code" class="absolute btn" style="right: 0.5rem; top: 50%; transform: translateY(-50%); color: #818cf8;">
+                                    <svg style="width: 1rem; height: 1rem;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
+                                </button>
+                            </div>
+                            <button onclick="startGame(true)" class="btn btn-primary font-bold px-4" style="border-radius: 0.75rem;">GO</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================= VIEW: GAME ================= -->
+    <div id="game-view" class="hidden h-full flex-col">
+        
+        <header class="header">
+            <button onclick="showMenu()" class="btn" style="color: var(--text-muted);" aria-label="Back to Menu">
+                <svg style="width: 1.5rem; height: 1.5rem;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path></svg>
+            </button>
+            <h1 id="game-header-title" class="text-sm font-bold uppercase tracking-wider"></h1>
+            <button onclick="togglePause()" class="btn" style="color: var(--text-muted);" aria-label="Pause Game">
+                <svg id="pause-icon" style="width: 1.5rem; height: 1.5rem;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 9v6m4-6v6m7-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+            </button>
+        </header>
+
+        <div class="status-bar">
+             <div class="flex items-center gap-2">
+                 <span data-key="mistakes" class="text-xs font-bold uppercase" style="color: var(--text-muted);">Hatalar</span>
+                 <div id="mistakes-container" class="font-mono font-bold text-sm px-2 py-1" style="background: white; border-radius: 4px; border: 1px solid var(--border);">
+                     <span id="mistake-count">0</span>
+                 </div>
+             </div>
+             <div class="flex items-center gap-2">
+                 <span data-key="time" class="text-xs font-bold uppercase" style="color: var(--text-muted);">Süre</span>
+                 <div class="font-mono font-bold text-sm px-3 py-1" style="background: var(--primary); color: white; border-radius: 4px;">
+                     <span id="timer-display">00:00</span>
+                 </div>
+             </div>
+        </div>
+
+        <div class="flex-1 flex flex-col items-center justify-start p-4" style="overflow-y: auto;">
+            
+            <!-- Game Grid -->
+            <div id="board-container" class="game-container" role="grid">
+                <div id="game-grid" class="grid-dynamic"></div>
+            </div>
+
+            <div class="w-full" style="max-width: 28rem;">
+                <div class="controls-grid">
+                     <button onclick="undo()" class="control-btn" aria-label="Undo">
+                        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6"></path></svg>
+                        <span data-key="undo">Geri</span>
+                    </button>
+                     <button onclick="resetGame()" class="control-btn" aria-label="Reset">
+                        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
+                        <span data-key="reset">Sıfırla</span>
+                    </button>
+                    <button id="btn-notes" onclick="toggleNotes()" class="control-btn" aria-label="Toggle Notes">
+                        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>
+                        <span data-key="notes">Notlar</span>
+                    </button>
+                    <button onclick="handleErase()" class="control-btn" style="color: var(--error);" aria-label="Erase Cell">
+                        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                        <span data-key="erase">Sil</span>
+                    </button>
+                     <button onclick="checkErrors()" class="control-btn" style="color: var(--warning);" aria-label="Check">
+                         <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                        <span data-key="check">Kontrol</span>
+                    </button>
+                </div>
+
+                <div class="numpad-grid" id="numpad-container"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal -->
+    <div id="modal-overlay" class="modal-overlay hidden">
+        <div class="modal-content">
+            <div id="modal-icon" style="width: 4rem; height: 4rem; border-radius: 50%; display: flex; align-items: center; justify-content: center; margin: 0 auto 1rem auto;"></div>
+            <h2 id="modal-title" class="text-3xl font-bold" style="color: var(--text-main); margin-bottom: 0.5rem;"></h2>
+            <p id="modal-desc" class="text-sm" style="color: var(--text-muted); margin-bottom: 1.5rem;"></p>
+            <button id="modal-primary-btn" class="btn btn-primary p-4 font-bold w-full" style="border-radius: 0.75rem;"></button>
+        </div>
+    </div>
+
+    <script>
+        /* --- WORKER: KENKEN GENERATOR --- */
+        const workerScript = `
+            const BLANK = 0;
+
+            function seededRandom(seedStr) {
+                let h = 2166136261 >>> 0;
+                for(let i=0; i<seedStr.length; i++) h = Math.imul(h ^ seedStr.charCodeAt(i), 16777619);
+                return function() {
+                    let t = h += 0x6D2B79F5; t = Math.imul(t ^ t >>> 15, t | 1);
+                    t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296;
+                }
+            }
+
+            function generateLatinSquare(size, rand) {
+                const board = Array.from({length: size}, () => Array(size).fill(0));
+                
+                function isValid(r, c, val) {
+                    for(let x=0; x<size; x++) if(board[r][x] === val) return false;
+                    for(let x=0; x<size; x++) if(board[x][c] === val) return false;
+                    return true;
+                }
+
+                function solve(r, c) {
+                    if (r === size) return true;
+                    const nextR = c === size - 1 ? r + 1 : r;
+                    const nextC = c === size - 1 ? 0 : c + 1;
+                    let nums = Array.from({length: size}, (_, i) => i + 1);
+                    for (let i = nums.length - 1; i > 0; i--) {
+                        const j = Math.floor(rand() * (i + 1));
+                        [nums[i], nums[j]] = [nums[j], nums[i]];
+                    }
+                    for (let n of nums) {
+                        if (isValid(r, c, n)) {
+                            board[r][c] = n;
+                            if (solve(nextR, nextC)) return true;
+                            board[r][c] = 0;
+                        }
+                    }
+                    return false;
+                }
+                solve(0, 0);
+                return board;
+            }
+
+            function createCages(board, size, rand) {
+                const cages = [];
+                const visited = Array.from({length: size}, () => Array(size).fill(false));
+                
+                function getUnvisitedNeighbors(r, c) {
+                    const n = [];
+                    if (r > 0 && !visited[r-1][c]) n.push([r-1, c]);
+                    if (r < size-1 && !visited[r+1][c]) n.push([r+1, c]);
+                    if (c > 0 && !visited[r][c-1]) n.push([r, c-1]);
+                    if (c < size-1 && !visited[r][c+1]) n.push([r, c+1]);
+                    return n;
+                }
+
+                for (let r = 0; r < size; r++) {
+                    for (let c = 0; c < size; c++) {
+                        if (visited[r][c]) continue;
+                        const cageCells = [[r,c]];
+                        visited[r][c] = true;
+                        let targetSize = Math.floor(rand() * 4) + 1;
+                        if(size <= 4 && targetSize > 2) targetSize = Math.floor(rand() * 2) + 2;
+
+                        while (cageCells.length < targetSize) {
+                            const potential = [];
+                            for(let cell of cageCells) {
+                                const neighbors = getUnvisitedNeighbors(cell[0], cell[1]);
+                                neighbors.forEach(nb => potential.push(nb));
+                            }
+                            if (potential.length === 0) break;
+                            const next = potential[Math.floor(rand() * potential.length)];
+                            if(!visited[next[0]][next[1]]) {
+                                visited[next[0]][next[1]] = true;
+                                cageCells.push(next);
+                            }
+                        }
+
+                        const values = cageCells.map(p => board[p[0]][p[1]]);
+                        values.sort((a,b) => b-a);
+                        let op = '', target = 0;
+
+                        if (values.length === 1) {
+                            op = 'free'; target = values[0];
+                        } else {
+                            const ops = ['+'];
+                            if (values.length === 2) {
+                                ops.push('-');
+                                if (values[0] % values[1] === 0) ops.push('/');
+                            }
+                            const prod = values.reduce((a,b)=>a*b, 1);
+                            if (prod < 100) ops.push('*');
+
+                            op = ops[Math.floor(rand() * ops.length)];
+                            if (op === '+') target = values.reduce((a,b)=>a+b, 0);
+                            else if (op === '*') target = values.reduce((a,b)=>a*b, 1);
+                            else if (op === '-') target = values[0] - values[1];
+                            else if (op === '/') target = values[0] / values[1];
+                        }
+                        cages.push({ cells: cageCells, op: op, target: target, id: cages.length });
+                    }
+                }
+                return cages;
+            }
+
+            self.onmessage = e => {
+                const { size, seed } = e.data;
+                const rng = seededRandom(seed || Math.random().toString());
+                const solution = generateLatinSquare(size, rng);
+                const cages = createCages(solution, size, rng);
+                self.postMessage({ solution, cages, size });
+            };
+        `;
+
+        // TRANSLATIONS
+        const i18n = {
+            en: {
+                subtitle: "Math Logic Puzzle", gridSize: "Grid Size", singlePlayer: "Single Player", justPlay: "New Game", dailyChallenge: "Daily Challenge", seedLabel: "Custom Seed", continue: "Continue", mistakes: "Mistakes", time: "Time", undo: "Undo", reset: "Reset", notes: "Notes", erase: "Erase", check: "Check", solved: "SOLVED!", finalTime: "Final Time", mainMenu: "Main Menu", perfect: "No errors found!", errorsFound: "errors found!", confirmReset: "Reset the board?", generating: "Generating...", codeDesc: "Play the same board as a friend.",
+                size4: "4x4 (Easy)", size5: "5x5 (Med)", size6: "6x6 (Hard)", size7: "7x7 (Exp)"
+            },
+            tr: {
+                subtitle: "Matematik Bulmacası", gridSize: "Izgara Boyutu", singlePlayer: "Tek Oyunculu", justPlay: "Yeni Oyun", dailyChallenge: "Günlük Meydan Okuma", seedLabel: "Özel Kod", continue: "Devam Et", mistakes: "Hatalar", time: "Süre", undo: "Geri", reset: "Sıfırla", notes: "Notlar", erase: "Sil", check: "Kontrol", solved: "ÇÖZÜLDÜ!", finalTime: "Tamamlanan Süre", mainMenu: "Ana Menü", perfect: "Hata bulunamadı!", errorsFound: "hata bulundu!", confirmReset: "Tahtayı sıfırlamak istiyor musun?", generating: "Oluşturuluyor...", codeDesc: "Arkadaşınızla aynı tahtada oynamak için.",
+                size4: "4x4 (Kolay)", size5: "5x5 (Orta)", size6: "6x6 (Zor)", size7: "7x7 (Uzman)"
+            }
+        };
+
+        let currentLang = 'tr';
+        let gridSize = 5; 
+        let board = [], solution = [], cages = [], notes = {};
+        let cageMap = []; 
+        let historyStack = [];
+        let timer = 0, timerInterval = null;
+        let isPaused = false, isGameComplete = false;
+        let selectedCell = null, notesMode = false;
+        let mistakes = 0;
+        let currentSeed = null;
+
+        const SAVE_KEY = 'mathdoku_save_v1';
+
+        /* --- INIT --- */
+        window.onload = function() {
+            setLanguage('tr');
+            checkSavedGame();
+            const today = new Date();
+            document.getElementById('daily-date-display').innerText = today.toLocaleDateString();
+        };
+
+        function setLanguage(lang) {
+            currentLang = lang;
+            const t = i18n[lang];
+            const btnTr = document.getElementById('lang-tr');
+            const btnEn = document.getElementById('lang-en');
+            
+            if (lang === 'tr') {
+                btnTr.style.background = 'var(--primary)'; btnTr.style.color = 'white';
+                btnEn.style.background = 'transparent'; btnEn.style.color = 'var(--text-muted)';
+            } else {
+                btnEn.style.background = 'var(--primary)'; btnEn.style.color = 'white';
+                btnTr.style.background = 'transparent'; btnTr.style.color = 'var(--text-muted)';
+            }
+
+            document.querySelectorAll('[data-key]').forEach(el => {
+                const key = el.getAttribute('data-key');
+                if (t[key]) el.innerHTML = t[key];
+            });
+            renderSizeButtons();
+        }
+
+        function getText(key) { return i18n[currentLang][key] || key; }
+
+        function renderSizeButtons() {
+            const container = document.getElementById('size-buttons');
+            const sizes = [4, 5, 6, 7];
+            container.innerHTML = sizes.map(s => `
+                <button onclick="setSize(${s})" class="btn ${gridSize === s ? 'btn-primary' : ''}" 
+                style="padding: 0.5rem; font-size: 0.7rem; font-weight: bold; border-radius: 0.5rem; 
+                background: ${gridSize === s ? 'var(--primary)' : '#f1f5f9'}; color: ${gridSize === s ? '#fff' : '#64748b'};">
+                ${getText('size'+s)}
+                </button>
+            `).join('');
+        }
+
+        function setSize(s) { gridSize = s; renderSizeButtons(); }
+        
+        function generateRandomCode() {
+            const c = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+            let r = ''; for(let i=0;i<5;i++) r += c.charAt(Math.floor(Math.random()*c.length));
+            document.getElementById('game-code-input').value = r;
+        }
+
+        /* --- STORAGE --- */
+        function saveStateToStorage() {
+            if(isGameComplete) { localStorage.removeItem(SAVE_KEY); return; }
+            const state = {
+                board, solution, cages, notes, mistakes, gridSize, currentSeed, timer, historyStack, cageMap
+            };
+            localStorage.setItem(SAVE_KEY, JSON.stringify(state));
+        }
+
+        function checkSavedGame() {
+            if(localStorage.getItem(SAVE_KEY)) {
+                document.getElementById('btn-continue').classList.remove('hidden');
+                document.getElementById('btn-continue').classList.add('flex');
+            }
+        }
+
+        function loadSavedGame() {
+            try {
+                const saved = JSON.parse(localStorage.getItem(SAVE_KEY));
+                if(!saved) return;
+                
+                board = saved.board; solution = saved.solution; cages = saved.cages;
+                notes = saved.notes || {}; mistakes = saved.mistakes || 0;
+                gridSize = saved.gridSize; currentSeed = saved.currentSeed;
+                timer = saved.timer || 0; historyStack = saved.historyStack || [];
+                cageMap = saved.cageMap;
+
+                isPaused = false; isGameComplete = false; selectedCell = null;
+                setupGameView();
+                renderBoard();
+                startTimer();
+            } catch(e) { console.error(e); localStorage.removeItem(SAVE_KEY); }
+        }
+
+        /* --- GAME LOGIC --- */
+        function startDailyChallenge() {
+            const d = new Date();
+            const seed = `DAILY-${d.getFullYear()}${(d.getMonth()+1).toString().padStart(2,'0')}${d.getDate().toString().padStart(2,'0')}`;
+            document.getElementById('game-code-input').value = seed;
+            gridSize = 6; 
+            startGame(true);
+        }
+
+        function startGame(useSeed) {
+            document.getElementById('btn-start').classList.add('hidden');
+            document.getElementById('btn-daily').classList.add('hidden');
+            document.getElementById('loading-start').classList.remove('hidden');
+            document.getElementById('loading-start').style.display = 'flex';
+
+            const inputVal = document.getElementById('game-code-input').value.toUpperCase();
+            currentSeed = useSeed ? (inputVal || Math.random().toString(36).substring(7).toUpperCase()) : Math.random().toString(36).substring(7).toUpperCase();
+            
+            const blob = new Blob([workerScript], { type: 'application/javascript' });
+            const worker = new Worker(URL.createObjectURL(blob));
+
+            worker.onmessage = function(e) {
+                const data = e.data;
+                solution = data.solution;
+                cages = data.cages;
+                gridSize = data.size;
+                
+                board = Array.from({length: gridSize}, () => Array(gridSize).fill(0));
+                
+                cageMap = Array.from({length: gridSize}, () => Array(gridSize).fill(-1));
+                cages.forEach(c => {
+                    c.cells.forEach(p => cageMap[p[0]][p[1]] = c.id);
+                });
+
+                timer = 0; isPaused = false; isGameComplete = false; selectedCell = null;
+                notes = {}; notesMode = false; mistakes = 0; historyStack = [];
+
+                saveStateToStorage();
+                setupGameView();
+                renderBoard();
+                startTimer();
+                worker.terminate();
+            };
+            worker.postMessage({ size: gridSize, seed: currentSeed });
+        }
+
+        function setupGameView() {
+            document.getElementById('loading-start').style.display = 'none';
+            document.getElementById('loading-start').classList.add('hidden');
+            document.getElementById('btn-start').classList.remove('hidden');
+            document.getElementById('btn-daily').classList.remove('hidden');
+            
+            document.getElementById('menu-view').classList.add('hidden');
+            document.getElementById('game-view').classList.remove('hidden');
+            document.getElementById('game-view').classList.add('flex');
+            document.getElementById('modal-overlay').classList.add('hidden');
+
+            const title = gridSize + 'x' + gridSize + ' #' + currentSeed;
+            document.getElementById('game-header-title').innerText = title;
+
+            const gridEl = document.getElementById('game-grid');
+            gridEl.style.gridTemplateColumns = `repeat(${gridSize}, 1fr)`;
+            
+            document.documentElement.style.setProperty('--cell-size', gridSize > 6 ? '1.25rem' : '1.5rem');
+
+            renderNumpad();
+            updateStats();
+        }
+
+        function renderNumpad() {
+            const container = document.getElementById('numpad-container');
+            container.style.gridTemplateColumns = `repeat(${gridSize}, 1fr)`;
+            container.innerHTML = Array.from({length: gridSize}, (_, i) => i + 1).map(n => `
+                <button onclick="handleInput(${n})" class="btn num-btn">${n}</button>
+            `).join('');
+        }
+
+        function renderBoard() {
+            const grid = document.getElementById('game-grid');
+            grid.innerHTML = '';
+
+            if(isPaused) {
+                grid.innerHTML = '<div style="grid-column:1/-1; display:flex; align-items:center; justify-content:center; height:100%; color:var(--text-muted); font-weight:bold;">PAUSED</div>';
+                return;
+            }
+
+            for(let r=0; r<gridSize; r++) {
+                for(let c=0; c<gridSize; c++) {
+                    const val = board[r][c];
+                    const el = document.createElement('div');
+                    el.className = 'cell';
+                    
+                    const currentCage = cageMap[r][c];
+                    if (c < gridSize - 1 && cageMap[r][c+1] !== currentCage) el.classList.add('cage-right');
+                    if (r < gridSize - 1 && cageMap[r+1][c] !== currentCage) el.classList.add('cage-bottom');
+                    
+                    if (selectedCell && selectedCell[0]===r && selectedCell[1]===c) {
+                        el.classList.add('selected');
+                    } else if (selectedCell) {
+                        if (val !== 0 && val === board[selectedCell[0]][selectedCell[1]]) el.classList.add('same-val');
+                        if (r === selectedCell[0] || c === selectedCell[1]) el.classList.add('related');
+                    }
+
+                    const cageObj = cages[currentCage];
+                    let minR = 99, minC = 99;
+                    cageObj.cells.forEach(p => { if(p[0]<minR || (p[0]===minR && p[1]<minC)) { minR=p[0]; minC=p[1]; } });
+                    
+                    // 1. Append Label if anchor
+                    if (r === minR && c === minC) {
+                        const lbl = document.createElement('span');
+                        lbl.className = 'cage-label';
+                        const opChar = cageObj.op === 'free' ? '' : (cageObj.op === '*' ? '×' : (cageObj.op === '/' ? '÷' : cageObj.op));
+                        lbl.innerText = `${cageObj.target}${opChar}`;
+                        el.appendChild(lbl);
+                    }
+
+                    // 2. Append Value or Notes (Safe append)
+                    if (val !== 0) {
+                        const valSpan = document.createElement('span');
+                        valSpan.innerText = val;
+                        // Just append, it will be centered by flex logic alongside the absolute label
+                        el.appendChild(valSpan);
+                    } else {
+                        const k = `${r}-${c}`;
+                        if (notes[k] && notes[k].length) {
+                            el.style.fontSize = '0.6rem';
+                            el.style.display = 'grid';
+                            el.style.gridTemplateColumns = 'repeat(3, 1fr)';
+                            el.style.alignContent = 'center';
+                            for(let i=1; i<=gridSize; i++) {
+                                const sp = document.createElement('span');
+                                sp.innerText = notes[k].includes(i) ? i : '';
+                                sp.style.color = '#94a3b8';
+                                el.appendChild(sp);
+                            }
+                        }
+                    }
+
+                    el.onclick = () => { if(!isGameComplete) { selectedCell = [r,c]; renderBoard(); } };
+                    grid.appendChild(el);
+                }
+            }
+        }
+
+        /* --- INPUT HANDLING --- */
+        function handleInput(n) {
+            if(!selectedCell || isGameComplete || isPaused) return;
+            const [r,c] = selectedCell;
+
+            if(notesMode) {
+                const k = `${r}-${c}`;
+                if(!notes[k]) notes[k] = [];
+                if(notes[k].includes(n)) notes[k] = notes[k].filter(x => x!==n); else notes[k].push(n);
+                saveStateToStorage();
+                renderBoard();
+            } else {
+                saveState();
+                board[r][c] = n;
+                // Clear notes for this cell
+                if(notes[`${r}-${c}`]) delete notes[`${r}-${c}`];
+                
+                checkCompletion();
+                saveStateToStorage();
+                renderBoard();
+            }
+        }
+
+        function handleErase() {
+            if(!selectedCell || isGameComplete || isPaused) return;
+            const [r,c] = selectedCell;
+            saveState();
+            board[r][c] = 0;
+            delete notes[`${r}-${c}`];
+            renderBoard();
+            saveStateToStorage();
+        }
+
+        function saveState() {
+            if(historyStack.length > 20) historyStack.shift();
+            historyStack.push({
+                b: JSON.parse(JSON.stringify(board)),
+                n: JSON.parse(JSON.stringify(notes))
+            });
+        }
+
+        function undo() {
+            if(!historyStack.length || isGameComplete) return;
+            const s = historyStack.pop();
+            board = s.b;
+            notes = s.n;
+            renderBoard();
+            saveStateToStorage();
+        }
+
+        function toggleNotes() {
+            notesMode = !notesMode;
+            document.getElementById('btn-notes').classList.toggle('active', notesMode);
+        }
+
+        function checkCompletion() {
+            let filled = 0;
+            for(let r=0; r<gridSize; r++) for(let c=0; c<gridSize; c++) if(board[r][c] !== 0) filled++;
+            
+            if (filled === gridSize * gridSize) {
+                // Validate
+                let correct = true;
+                // Check solution
+                for(let r=0; r<gridSize; r++) for(let c=0; c<gridSize; c++) if(board[r][c] !== solution[r][c]) correct = false;
+                
+                if (correct) {
+                    isGameComplete = true;
+                    stopTimer();
+                    showWinModal();
+                }
+            }
+        }
+
+        function checkErrors() {
+            let errs = 0;
+            // 1. Check Row/Cols
+            for(let r=0; r<gridSize; r++) {
+                for(let c=0; c<gridSize; c++) {
+                    const val = board[r][c];
+                    if(val === 0) continue;
+                    // Check row
+                    for(let x=0; x<gridSize; x++) if(x!==c && board[r][x] === val) { highlightError(r,c); errs++; }
+                    // Check col
+                    for(let x=0; x<gridSize; x++) if(x!==r && board[x][c] === val) { highlightError(r,c); errs++; }
+                }
+            }
+
+            // 2. Check Full Cages
+            cages.forEach(cage => {
+                const vals = cage.cells.map(p => board[p[0]][p[1]]);
+                if (vals.includes(0)) return; // Skip incomplete cages
+                
+                vals.sort((a,b) => b-a);
+                let res = 0;
+                if(cage.op === 'free') res = vals[0];
+                else if(cage.op === '+') res = vals.reduce((a,b)=>a+b, 0);
+                else if(cage.op === '*') res = vals.reduce((a,b)=>a*b, 1);
+                else if(cage.op === '-') res = vals[0] - vals[1];
+                else if(cage.op === '/') res = vals[0] / vals[1];
+
+                // Floating point tolerance check for division
+                if (Math.abs(res - cage.target) > 0.001) {
+                    cage.cells.forEach(p => highlightError(p[0], p[1]));
+                    errs++;
+                }
+            });
+
+            if(errs === 0) alert(getText('perfect'));
+            else {
+                mistakes += errs;
+                updateStats();
+                alert(errs + " " + getText('errorsFound'));
+            }
+        }
+
+        function highlightError(r, c) {
+            const idx = r * gridSize + c;
+            const cells = document.querySelectorAll('.cell');
+            if(cells[idx]) cells[idx].classList.add('error');
+        }
+
+        /* --- UI HELPERS --- */
+        function updateStats() {
+            document.getElementById('mistake-count').innerText = mistakes;
+        }
+
+        function startTimer() { stopTimer(); timerInterval = setInterval(() => { timer++; const m=Math.floor(timer/60),s=timer%60; document.getElementById('timer-display').innerText = `${m.toString().padStart(2,'0')}:${s.toString().padStart(2,'0')}`; }, 1000); }
+        function stopTimer() { clearInterval(timerInterval); }
+        function togglePause() { isPaused = !isPaused; renderBoard(); if(isPaused) stopTimer(); else startTimer(); }
+        
+        function showMenu() {
+            stopTimer();
+            saveStateToStorage();
+            document.getElementById('game-view').classList.add('hidden');
+            document.getElementById('game-view').classList.remove('flex');
+            document.getElementById('menu-view').classList.remove('hidden');
+            checkSavedGame();
+        }
+
+        function resetGame() {
+            if(confirm(getText('confirmReset'))) {
+                board = Array.from({length: gridSize}, () => Array(gridSize).fill(0));
+                notes = {}; historyStack = [];
+                renderBoard();
+                saveStateToStorage();
+            }
+        }
+
+        function showWinModal() {
+            document.getElementById('modal-overlay').classList.remove('hidden');
+            document.getElementById('modal-title').innerText = getText('solved');
+            document.getElementById('modal-desc').innerText = `${getText('finalTime')}: ${document.getElementById('timer-display').innerText}`;
+            document.getElementById('modal-icon').innerHTML = '🏆';
+            document.getElementById('modal-icon').style.fontSize = '2rem';
+            document.getElementById('modal-icon').style.background = '#fef9c3';
+            
+            const btn = document.getElementById('modal-primary-btn');
+            btn.innerText = getText('mainMenu');
+            btn.onclick = () => {
+                localStorage.removeItem(SAVE_KEY);
+                document.getElementById('modal-overlay').classList.add('hidden');
+                showMenu();
+            };
+        }
+
+        // KEYBOARD
+        document.addEventListener('keydown', e => {
+            if(!selectedCell || isGameComplete || isPaused) return;
+            const k = e.key;
+            if(parseInt(k) >= 1 && parseInt(k) <= gridSize) handleInput(parseInt(k));
+            if(k==='Backspace'||k==='Delete') handleErase();
+            if(k==='ArrowUp') moveSel(-1, 0);
+            if(k==='ArrowDown') moveSel(1, 0);
+            if(k==='ArrowLeft') moveSel(0, -1);
+            if(k==='ArrowRight') moveSel(0, 1);
+            if(k==='n'||k==='N') toggleNotes();
+        });
+
+        function moveSel(dr, dc) {
+            let [r, c] = selectedCell;
+            r = Math.max(0, Math.min(gridSize-1, r+dr));
+            c = Math.max(0, Math.min(gridSize-1, c+dc));
+            selectedCell = [r,c];
+            renderBoard();
+        }
+
+    </script>
+</body>
+</html>
